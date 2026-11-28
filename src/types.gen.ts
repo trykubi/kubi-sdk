@@ -1606,8 +1606,10 @@ export interface components {
             windows?: components["schemas"]["WindowInfo"][];
             /** @description With `marks=true`: the elements whose ids are drawn on the image, bound to this screenshot_id for `element` in runActions. An element under a window, a dialog or an open list drawn over it has no mark. */
             marks?: components["schemas"]["Mark"][];
-            /** @description With `marks=true`: false when reading the windows' elements stopped early (the time or element cap), so some elements have no mark; readTree lists them. */
+            /** @description With `marks=true`: false when reading the windows' elements stopped early (the time or element cap), or a window could not be read, so some elements have no mark; readTree lists them. */
             marks_complete?: boolean;
+            /** @description With `marks=true`, when some window that shows got no marks: each such window and why. Work it by points, or read its tree. */
+            marks_unread?: components["schemas"]["UnreadWindow"][];
         };
         /**
          * WindowId
@@ -1624,6 +1626,19 @@ export interface components {
             title: string;
             /** @description The app, from the window's class (for example `chromium`, `org.gnome.TextEditor`). */
             app: string;
+        };
+        /**
+         * UnreadWindow
+         * @description A window whose elements a read could not list.
+         */
+        UnreadWindow: {
+            id: components["schemas"]["WindowId"];
+            /** @description The window's title, clipped to 200 characters. Read off the screen: history keeps the screenshot, never this text. */
+            title: string;
+            /** @description The app, from the window's class (for example `chromium`, `org.gnome.TextEditor`). */
+            app: string;
+            /** @description read_failed: its read failed or its app publishes no tree. no_time: the time ran out before it. element_cap and size_cap: the element cap or the text's size cap was reached before it. */
+            reason: ("read_failed" | "no_time" | "element_cap" | "size_cap") | string;
         };
         /**
          * Mark
@@ -2200,6 +2215,8 @@ export interface components {
                 /** Format: int32 */
                 left: number;
             } | null;
+            /** @description With `window: "all"`, when some window could not be read: each such window and why, with no element rows; `text` starts with a line naming them. */
+            windows_unread?: components["schemas"]["UnreadWindow"][];
             /** Format: int32 */
             read_ms: number;
         };
@@ -3258,6 +3275,7 @@ export type OperationList = components['schemas']['OperationList'];
 export type Screenshot = components['schemas']['Screenshot'];
 export type WindowId = components['schemas']['WindowId'];
 export type WindowRef = components['schemas']['WindowRef'];
+export type UnreadWindow = components['schemas']['UnreadWindow'];
 export type Mark = components['schemas']['Mark'];
 export type WindowInfo = components['schemas']['WindowInfo'];
 export type ScreenshotOptions = components['schemas']['ScreenshotOptions'];

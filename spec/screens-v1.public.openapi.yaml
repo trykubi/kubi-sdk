@@ -6915,7 +6915,8 @@ components:
           oneOf:
           - type: string
             maxLength: 200
-            description: 'failed: why, in a sentence. null otherwise.'
+            description: 'failed: why, in a sentence. ready: why it starts new screens only where it was saved,
+              when its copy for the rest could not be stored. null otherwise.'
           - type: "null"
         size_bytes:
           oneOf:
@@ -7273,7 +7274,14 @@ components:
         marks_complete:
           type: boolean
           description: 'With `marks=true`: false when reading the windows'' elements stopped early (the time or
-            element cap), so some elements have no mark; readTree lists them.'
+            element cap), or a window could not be read, so some elements have no mark; readTree lists them.'
+        marks_unread:
+          type: array
+          items:
+            $ref: '#/components/schemas/UnreadWindow'
+          maxItems: 6
+          description: 'With `marks=true`, when some window that shows got no marks: each such window and why. Work
+            it by points, or read its tree.'
     WindowId:
       type: string
       maxLength: 12
@@ -7299,6 +7307,40 @@ components:
           type: string
           maxLength: 100
           description: The app, from the window's class (for example `chromium`, `org.gnome.TextEditor`).
+    UnreadWindow:
+      type: object
+      title: UnreadWindow
+      description: A window whose elements a read could not list.
+      required:
+      - id
+      - title
+      - app
+      - reason
+      properties:
+        id:
+          $ref: '#/components/schemas/WindowId'
+        title:
+          type: string
+          maxLength: 200
+          description: 'The window''s title, clipped to 200 characters. Read off the screen: history keeps the screenshot,
+            never this text.'
+        app:
+          type: string
+          maxLength: 100
+          description: The app, from the window's class (for example `chromium`, `org.gnome.TextEditor`).
+        reason:
+          anyOf:
+          - type: string
+            enum:
+            - read_failed
+            - no_time
+            - element_cap
+            - size_cap
+            maxLength: 20
+          - type: string
+            maxLength: 20
+          description: 'read_failed: its read failed or its app publishes no tree. no_time: the time ran out before
+            it. element_cap and size_cap: the element cap or the text''s size cap was reached before it.'
     Mark:
       type: object
       title: Mark
@@ -8297,6 +8339,13 @@ components:
                 minimum: 0
                 maximum: 10000000
           - type: "null"
+        windows_unread:
+          type: array
+          items:
+            $ref: '#/components/schemas/UnreadWindow'
+          maxItems: 12
+          description: 'With `window: "all"`, when some window could not be read: each such window and why, with
+            no element rows; `text` starts with a line naming them.'
         read_ms:
           type: integer
           format: int32
