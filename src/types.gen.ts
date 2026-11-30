@@ -992,7 +992,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/secrets": {
+    "/vaults": {
         parameters: {
             query?: never;
             header?: never;
@@ -1000,15 +1000,111 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List secrets
+         * List vaults
          * @description Needs the `read` permission. Answers within 2 s.
          *
-         *     Names and the screens they apply to, never values.
+         *     Each vault with its secrets' names and its screens, never a value. A key bound to some screens sees the vaults on them, unless it has `vaults`.
          */
-        get: operations["listSecrets"];
+        get: operations["listVaults"];
+        put?: never;
+        /**
+         * Create a vault
+         * @description Needs the `vaults` permission. Answers within 2 s.
+         *
+         *     A named, empty set of secrets, attached to the screens you list, to every screen (`screen_ids: null`) or to none yet. At most 50 per organization. A vault outlives its screens. Needs a person or `vaults`.
+         */
+        post: operations["createVault"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vaults/{vault_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a vault
+         * @description Needs the `read` permission. Answers within 2 s.
+         *
+         *     Its name, its secrets' names and its screens, never a value.
+         */
+        get: operations["getVault"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete a vault
+         * @description Needs the `vaults` permission. Answers within 2 s.
+         *
+         *     Deletes it and its secrets; its screens lose them at once. Needs a person or `vaults`.
+         */
+        delete: operations["deleteVault"];
+        options?: never;
+        head?: never;
+        /**
+         * Rename a vault or change its screens
+         * @description Needs the `vaults` permission. Answers within 2 s.
+         *
+         *     Only the fields you send change; `screen_ids` replaces the whole list. Screens it leaves lose its secrets at once, screens it reaches get them at once. Two vaults with the same secret name never reach one screen: a change that would do it is refused with INVALID_ARGUMENT (`details.problem` `conflict`, naming the secret and both vaults). Needs a person or `vaults`.
+         */
+        patch: operations["updateVault"];
+        trace?: never;
+    };
+    "/vaults/{vault_id}/secrets/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set a secret
+         * @description Needs the `vaults` permission. Answers within 2 s.
+         *
+         *     Write-only. The value reaches every screen the vault is attached to in memory, never on its disk: it is read at `/home/user/.config/kubi/secrets.env`, readable only by the desktop user, and set in the environment of every command run through exec; a change reaches running screens at once. No call ever returns it. Programs on the screen, the agent included, can read it, so use keys you can revoke. Typed text that matches a secret is replaced in history. At most 100 per vault. Two vaults with the same secret name never reach one screen: a change that would do it is refused with INVALID_ARGUMENT (`details.problem` `conflict`, naming the secret and both vaults). Needs a person or `vaults`.
+         */
+        put: operations["setSecret"];
+        post?: never;
+        /**
+         * Delete a secret
+         * @description Needs the `vaults` permission. Answers within 2 s.
+         *
+         *     Removes it from the screens' file and from commands started afterwards. Needs a person or `vaults`.
+         */
+        delete: operations["deleteSecret"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vaults/{vault_id}/screens/{screen_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Attach a vault to a screen
+         * @description Needs the `vaults` permission. Answers within 2 s.
+         *
+         *     The screen gets the vault's secrets at once. Attaching it again changes nothing. Two vaults with the same secret name never reach one screen: a change that would do it is refused with INVALID_ARGUMENT (`details.problem` `conflict`, naming the secret and both vaults). Needs a person or `vaults`.
+         */
+        put: operations["attachVault"];
+        post?: never;
+        /**
+         * Detach a vault from a screen
+         * @description Needs the `vaults` permission. Answers within 2 s.
+         *
+         *     The screen loses the vault's secrets at once. A vault on every screen is narrowed with updateVault instead. Needs a person or `vaults`.
+         */
+        delete: operations["detachVault"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1036,7 +1132,7 @@ export interface components {
          *     - `ORGANIZATION_SUSPENDED` (403): The organization is suspended. Stop and tell the user.
          *     - `ACCOUNT_PENDING` (403): The account is waiting for approval. Stop and tell the user.
          *     - `SCREEN_NOT_FOUND` (404): No such screen in your organization (the same answer for another organization's id). List screens for a valid id.
-         *     - `NOT_FOUND` (404): No such operation, exec, key, app, export, template, snapshot or saved screenshot (saved ones go after 30 days). Check the id.
+         *     - `NOT_FOUND` (404): No such operation, exec, key, app, export, template, snapshot, vault, secret or saved screenshot (saved ones go after 30 days). Check the id.
          *     - `FILE_NOT_FOUND` (404): Nothing at that path on the screen. List the folder with listFiles.
          *     - `NO_CAPACITY` (409): No free machine for a new screen right now; nothing was charged. Retry after retry_after.
          *     - `STALE_OBSERVATION` (409): Input ran (anyone's, a person's in the live view included) or the screen restarted since your screenshot (details.acted_since, details.restarted). Act on details.latest_screenshot_id if present, else take a new screenshot.
@@ -1162,10 +1258,10 @@ export interface components {
         };
         /**
          * Permission
-         * @description read: see screens, screenshots and history. control: act on the GUI. exec: run commands, read, write and list files. power: create, start, stop, restart (and, for API keys, delete). network: open, read and close a screen's ports; off unless ticked on the key. The first four are also the OAuth scopes; MCP clients can't have network.
+         * @description read: see screens, screenshots and history. control: act on the GUI. exec: run commands, read, write and list files. power: create, start, stop, restart (and, for API keys, delete). network: open, read and close a screen's ports; off unless ticked on the key. vaults: create, change and delete vaults, write their secrets and attach them to screens, anywhere in the organization; API keys only, off unless ticked on the key. The first four are also the OAuth scopes; MCP clients can't have network or vaults.
          * @enum {string}
          */
-        Permission: "read" | "control" | "exec" | "power" | "network";
+        Permission: "read" | "control" | "exec" | "power" | "network" | "vaults";
         /**
          * Coordinate
          * Format: int32
@@ -1458,6 +1554,8 @@ export interface components {
              * @enum {string}
              */
             desktop?: "1920x1080" | "1280x720";
+            /** @description Attach these vaults to the screen, so it starts with their secrets. Needs a person or the `vaults` permission. Two vaults holding the same secret name: INVALID_ARGUMENT. */
+            vault_ids?: string[];
         };
         /**
          * ScreenUpdate
@@ -1868,7 +1966,7 @@ export interface components {
              * @enum {string}
              */
             type: "key";
-            /** @description A key or `+`-joined chord: `enter`, `ctrl+s`, `alt+tab`. xdotool names (`Return`), OpenAI's upper-case names and Playwright names are accepted as aliases. */
+            /** @description A key or `+`-joined chord: `enter`, `ctrl+s`, `alt+tab`, `ctrl+[`. xdotool names (`Return`, `bracketleft`), OpenAI's upper-case names and Playwright names are accepted as aliases; one printable character is that key, and the plus key is `plus`. */
             keys: string;
             /**
              * Format: int32
@@ -1891,7 +1989,7 @@ export interface components {
              * @enum {string}
              */
             type: "key_down";
-            /** @description A key or `+`-joined chord: `enter`, `ctrl+s`, `alt+tab`. xdotool names (`Return`), OpenAI's upper-case names and Playwright names are accepted as aliases. */
+            /** @description A key or `+`-joined chord: `enter`, `ctrl+s`, `alt+tab`, `ctrl+[`. xdotool names (`Return`, `bracketleft`), OpenAI's upper-case names and Playwright names are accepted as aliases; one printable character is that key, and the plus key is `plus`. */
             keys: string;
         };
         /**
@@ -1904,7 +2002,7 @@ export interface components {
              * @enum {string}
              */
             type: "key_up";
-            /** @description A key or `+`-joined chord: `enter`, `ctrl+s`, `alt+tab`. xdotool names (`Return`), OpenAI's upper-case names and Playwright names are accepted as aliases. */
+            /** @description A key or `+`-joined chord: `enter`, `ctrl+s`, `alt+tab`, `ctrl+[`. xdotool names (`Return`, `bracketleft`), OpenAI's upper-case names and Playwright names are accepted as aliases; one printable character is that key, and the plus key is `plus`. */
             keys: string;
         };
         /**
@@ -2652,7 +2750,7 @@ export interface components {
             screen_id?: string | null;
             screen_name?: string | null;
             screen_kind?: components["schemas"]["ScreenKind"] | null;
-            /** @description `call` for a call on the screen; otherwise an event such as screen.created, screen.deleted, key.created, key.revoked, app.connected, secret.set, proxy.set, control.taken or control.released. New kinds may appear. */
+            /** @description `call` for a call on the screen; otherwise an event such as screen.created, screen.deleted, key.created, key.revoked, app.connected, vault.created, vault.attached, secret.set, proxy.set, control.taken or control.released. New kinds may appear. */
             kind: string;
             operation?: string | null;
             actor: components["schemas"]["Actor"];
@@ -2792,20 +2890,54 @@ export interface components {
              */
             access?: "token" | "link";
         };
+        /** SecretWrite */
+        SecretWrite: {
+            /** Format: password */
+            value: string;
+        };
         /**
-         * Secret
-         * @description Name and screens only: the value is never shown.
+         * VaultSecret
+         * @description A secret's name only: the value is never shown.
          */
-        Secret: {
+        VaultSecret: {
             name: string;
-            screen_ids?: string[] | null;
             /** Format: date-time */
             updated_at: string;
         };
-        /** SecretList */
-        SecretList: {
-            data: components["schemas"]["Secret"][];
+        /**
+         * Vault
+         * @description A named set of secrets and the screens it is attached to. Values are never shown.
+         */
+        Vault: {
+            id: string;
+            name: string;
+            screen_ids: string[] | null;
+            secrets: components["schemas"]["VaultSecret"][];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** VaultList */
+        VaultList: {
+            data: components["schemas"]["Vault"][];
             next: string | null;
+        };
+        /** VaultCreate */
+        VaultCreate: {
+            /** @description Unique in the organization. */
+            name: string;
+            /** @description Default: no screen yet. null: every screen, new ones too. */
+            screen_ids?: string[] | null;
+        };
+        /**
+         * VaultUpdate
+         * @description Only the fields you send change.
+         */
+        VaultUpdate: {
+            name?: string;
+            /** @description Replaces the whole list. null: every screen, new ones too. */
+            screen_ids?: string[] | null;
         };
         /**
          * ClickRequest
@@ -2869,7 +3001,7 @@ export interface components {
          * @description One `key` action plus the step options a batch takes.
          */
         PressRequest: {
-            /** @description A key or `+`-joined chord: `enter`, `ctrl+s`, `alt+tab`. xdotool names (`Return`), OpenAI's upper-case names and Playwright names are accepted as aliases. */
+            /** @description A key or `+`-joined chord: `enter`, `ctrl+s`, `alt+tab`, `ctrl+[`. xdotool names (`Return`, `bracketleft`), OpenAI's upper-case names and Playwright names are accepted as aliases; one printable character is that key, and the plus key is `plus`. */
             keys: string;
             /**
              * Format: int32
@@ -3177,6 +3309,16 @@ export interface components {
          */
         FilePath: string;
         /**
+         * @description Vault id (`vlt_...`).
+         * @example vlt_01jb8c4n7q2w5x9m3k6p
+         */
+        VaultId: string;
+        /**
+         * @description Secret name, upper case: the env var commands see.
+         * @example STRIPE_TEST_KEY
+         */
+        SecretName: string;
+        /**
          * @description Saved screenshot id (`shot_...`), from a reply or a history row.
          * @example shot_01jb7q2x9k4m8q1w3z5t
          */
@@ -3341,8 +3483,12 @@ export type Me = components['schemas']['Me'];
 export type Port = components['schemas']['Port'];
 export type PortList = components['schemas']['PortList'];
 export type PortOpen = components['schemas']['PortOpen'];
-export type Secret = components['schemas']['Secret'];
-export type SecretList = components['schemas']['SecretList'];
+export type SecretWrite = components['schemas']['SecretWrite'];
+export type VaultSecret = components['schemas']['VaultSecret'];
+export type Vault = components['schemas']['Vault'];
+export type VaultList = components['schemas']['VaultList'];
+export type VaultCreate = components['schemas']['VaultCreate'];
+export type VaultUpdate = components['schemas']['VaultUpdate'];
 export type ClickRequest = components['schemas']['ClickRequest'];
 export type TypeRequest = components['schemas']['TypeRequest'];
 export type PressRequest = components['schemas']['PressRequest'];
@@ -3373,6 +3519,8 @@ export type ParameterTemplateId = components['parameters']['TemplateId'];
 export type ParameterSnapshotId = components['parameters']['SnapshotId'];
 export type ParameterExecId = components['parameters']['ExecId'];
 export type ParameterFilePath = components['parameters']['FilePath'];
+export type ParameterVaultId = components['parameters']['VaultId'];
+export type ParameterSecretName = components['parameters']['SecretName'];
 export type ParameterScreenshotId = components['parameters']['ScreenshotId'];
 export type ParameterRun = components['parameters']['Run'];
 export type HeaderRequestId = components['headers']['RequestId'];
@@ -6547,7 +6695,7 @@ export interface operations {
             500: components["responses"]["InternalError"];
         };
     };
-    listSecrets: {
+    listVaults: {
         parameters: {
             query?: never;
             header?: never;
@@ -6568,13 +6716,404 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SecretList"];
+                    "application/json": components["schemas"]["VaultList"];
                 };
             };
             /** @description Bad request: INVALID_ARGUMENT. */
             400: components["responses"]["BadRequest"];
             /** @description Not authenticated: UNAUTHENTICATED. */
             401: components["responses"]["Unauthorized"];
+            /** @description Rate limited: RATE_LIMITED. */
+            429: components["responses"]["TooManyRequests"];
+            /** @description Internal error: INTERNAL. */
+            500: components["responses"]["InternalError"];
+        };
+    };
+    createVault: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Any unique string, ideally a UUIDv7; the SDK and MCP always send one. A retry with the same key and body gets the stored answer instead of running twice (kept 24 h for screens and power, 10 minutes for actions and commands). Stored once execution began: 2xx, 500 and 504. Never stored when `outcome` is `not_applied` (400, 401, 403, 404, 409, 415, 422, 429), so the same key can be retried after a conflict or a rate limit. Replays of runActions keep per-action results and shot metadata only, capture a fresh screenshot and carry `Idempotent-Replayed: true`. Same key, different body: 422 IDEMPOTENCY_KEY_REUSED. Same key still running: 409 IDEMPOTENCY_KEY_IN_USE.
+                 * @example 01929f6e-7c1a-7b3e-9d2f-5a8c4e6b1d03
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VaultCreate"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    "Request-Id": components["headers"]["RequestId"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimitPolicy"];
+                    "Idempotent-Replayed": components["headers"]["IdempotentReplayed"];
+                    "Billing-Warning": components["headers"]["BillingWarning"];
+                    Deprecation: components["headers"]["Deprecation"];
+                    Sunset: components["headers"]["Sunset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Vault"];
+                };
+            };
+            /** @description Bad request: INVALID_ARGUMENT. */
+            400: components["responses"]["BadRequest"];
+            /** @description Not authenticated: UNAUTHENTICATED. */
+            401: components["responses"]["Unauthorized"];
+            /** @description Not allowed: PERMISSION_DENIED. */
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: NOT_FOUND. */
+            404: components["responses"]["NotFound"];
+            /** @description Conflict with the screen's state: IDEMPOTENCY_KEY_IN_USE. */
+            409: components["responses"]["Conflict"];
+            /** @description Unsupported media type: UNSUPPORTED_MEDIA_TYPE. */
+            415: components["responses"]["UnsupportedMediaType"];
+            /** @description Unprocessable: IDEMPOTENCY_KEY_REUSED. */
+            422: components["responses"]["Unprocessable"];
+            /** @description Rate limited: RATE_LIMITED. */
+            429: components["responses"]["TooManyRequests"];
+            /** @description Internal error: INTERNAL. */
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getVault: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Vault id (`vlt_...`).
+                 * @example vlt_01jb8c4n7q2w5x9m3k6p
+                 */
+                vault_id: components["parameters"]["VaultId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    "Request-Id": components["headers"]["RequestId"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimitPolicy"];
+                    "Billing-Warning": components["headers"]["BillingWarning"];
+                    Deprecation: components["headers"]["Deprecation"];
+                    Sunset: components["headers"]["Sunset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Vault"];
+                };
+            };
+            /** @description Bad request: INVALID_ARGUMENT. */
+            400: components["responses"]["BadRequest"];
+            /** @description Not authenticated: UNAUTHENTICATED. */
+            401: components["responses"]["Unauthorized"];
+            /** @description Not allowed: PERMISSION_DENIED. */
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: NOT_FOUND. */
+            404: components["responses"]["NotFound"];
+            /** @description Rate limited: RATE_LIMITED. */
+            429: components["responses"]["TooManyRequests"];
+            /** @description Internal error: INTERNAL. */
+            500: components["responses"]["InternalError"];
+        };
+    };
+    deleteVault: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Vault id (`vlt_...`).
+                 * @example vlt_01jb8c4n7q2w5x9m3k6p
+                 */
+                vault_id: components["parameters"]["VaultId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    "Request-Id": components["headers"]["RequestId"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimitPolicy"];
+                    "Billing-Warning": components["headers"]["BillingWarning"];
+                    Deprecation: components["headers"]["Deprecation"];
+                    Sunset: components["headers"]["Sunset"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad request: INVALID_ARGUMENT. */
+            400: components["responses"]["BadRequest"];
+            /** @description Not authenticated: UNAUTHENTICATED. */
+            401: components["responses"]["Unauthorized"];
+            /** @description Not allowed: PERMISSION_DENIED. */
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: NOT_FOUND. */
+            404: components["responses"]["NotFound"];
+            /** @description Rate limited: RATE_LIMITED. */
+            429: components["responses"]["TooManyRequests"];
+            /** @description Internal error: INTERNAL. */
+            500: components["responses"]["InternalError"];
+        };
+    };
+    updateVault: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Vault id (`vlt_...`).
+                 * @example vlt_01jb8c4n7q2w5x9m3k6p
+                 */
+                vault_id: components["parameters"]["VaultId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VaultUpdate"];
+            };
+        };
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    "Request-Id": components["headers"]["RequestId"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimitPolicy"];
+                    "Billing-Warning": components["headers"]["BillingWarning"];
+                    Deprecation: components["headers"]["Deprecation"];
+                    Sunset: components["headers"]["Sunset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Vault"];
+                };
+            };
+            /** @description Bad request: INVALID_ARGUMENT. */
+            400: components["responses"]["BadRequest"];
+            /** @description Not authenticated: UNAUTHENTICATED. */
+            401: components["responses"]["Unauthorized"];
+            /** @description Not allowed: PERMISSION_DENIED. */
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: NOT_FOUND. */
+            404: components["responses"]["NotFound"];
+            /** @description Unsupported media type: UNSUPPORTED_MEDIA_TYPE. */
+            415: components["responses"]["UnsupportedMediaType"];
+            /** @description Rate limited: RATE_LIMITED. */
+            429: components["responses"]["TooManyRequests"];
+            /** @description Internal error: INTERNAL. */
+            500: components["responses"]["InternalError"];
+        };
+    };
+    setSecret: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Vault id (`vlt_...`).
+                 * @example vlt_01jb8c4n7q2w5x9m3k6p
+                 */
+                vault_id: components["parameters"]["VaultId"];
+                /**
+                 * @description Secret name, upper case: the env var commands see.
+                 * @example STRIPE_TEST_KEY
+                 */
+                name: components["parameters"]["SecretName"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecretWrite"];
+            };
+        };
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    "Request-Id": components["headers"]["RequestId"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimitPolicy"];
+                    "Billing-Warning": components["headers"]["BillingWarning"];
+                    Deprecation: components["headers"]["Deprecation"];
+                    Sunset: components["headers"]["Sunset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Vault"];
+                };
+            };
+            /** @description Bad request: INVALID_ARGUMENT. */
+            400: components["responses"]["BadRequest"];
+            /** @description Not authenticated: UNAUTHENTICATED. */
+            401: components["responses"]["Unauthorized"];
+            /** @description Not allowed: PERMISSION_DENIED. */
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: NOT_FOUND. */
+            404: components["responses"]["NotFound"];
+            /** @description Unsupported media type: UNSUPPORTED_MEDIA_TYPE. */
+            415: components["responses"]["UnsupportedMediaType"];
+            /** @description Rate limited: RATE_LIMITED. */
+            429: components["responses"]["TooManyRequests"];
+            /** @description Internal error: INTERNAL. */
+            500: components["responses"]["InternalError"];
+        };
+    };
+    deleteSecret: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Vault id (`vlt_...`).
+                 * @example vlt_01jb8c4n7q2w5x9m3k6p
+                 */
+                vault_id: components["parameters"]["VaultId"];
+                /**
+                 * @description Secret name, upper case: the env var commands see.
+                 * @example STRIPE_TEST_KEY
+                 */
+                name: components["parameters"]["SecretName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    "Request-Id": components["headers"]["RequestId"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimitPolicy"];
+                    "Billing-Warning": components["headers"]["BillingWarning"];
+                    Deprecation: components["headers"]["Deprecation"];
+                    Sunset: components["headers"]["Sunset"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad request: INVALID_ARGUMENT. */
+            400: components["responses"]["BadRequest"];
+            /** @description Not authenticated: UNAUTHENTICATED. */
+            401: components["responses"]["Unauthorized"];
+            /** @description Not allowed: PERMISSION_DENIED. */
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: NOT_FOUND. */
+            404: components["responses"]["NotFound"];
+            /** @description Rate limited: RATE_LIMITED. */
+            429: components["responses"]["TooManyRequests"];
+            /** @description Internal error: INTERNAL. */
+            500: components["responses"]["InternalError"];
+        };
+    };
+    attachVault: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Vault id (`vlt_...`).
+                 * @example vlt_01jb8c4n7q2w5x9m3k6p
+                 */
+                vault_id: components["parameters"]["VaultId"];
+                /**
+                 * @description Screen id (`scr_...`).
+                 * @example scr_7f2kq9w3x8m4b6tzp1ac
+                 */
+                screen_id: components["parameters"]["ScreenId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    "Request-Id": components["headers"]["RequestId"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimitPolicy"];
+                    "Billing-Warning": components["headers"]["BillingWarning"];
+                    Deprecation: components["headers"]["Deprecation"];
+                    Sunset: components["headers"]["Sunset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Vault"];
+                };
+            };
+            /** @description Bad request: INVALID_ARGUMENT. */
+            400: components["responses"]["BadRequest"];
+            /** @description Not authenticated: UNAUTHENTICATED. */
+            401: components["responses"]["Unauthorized"];
+            /** @description Not allowed: PERMISSION_DENIED. */
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: NOT_FOUND, SCREEN_NOT_FOUND. */
+            404: components["responses"]["NotFound"];
+            /** @description Rate limited: RATE_LIMITED. */
+            429: components["responses"]["TooManyRequests"];
+            /** @description Internal error: INTERNAL. */
+            500: components["responses"]["InternalError"];
+        };
+    };
+    detachVault: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Vault id (`vlt_...`).
+                 * @example vlt_01jb8c4n7q2w5x9m3k6p
+                 */
+                vault_id: components["parameters"]["VaultId"];
+                /**
+                 * @description Screen id (`scr_...`).
+                 * @example scr_7f2kq9w3x8m4b6tzp1ac
+                 */
+                screen_id: components["parameters"]["ScreenId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    "Request-Id": components["headers"]["RequestId"];
+                    RateLimit: components["headers"]["RateLimit"];
+                    "RateLimit-Policy": components["headers"]["RateLimitPolicy"];
+                    "Billing-Warning": components["headers"]["BillingWarning"];
+                    Deprecation: components["headers"]["Deprecation"];
+                    Sunset: components["headers"]["Sunset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Vault"];
+                };
+            };
+            /** @description Bad request: INVALID_ARGUMENT. */
+            400: components["responses"]["BadRequest"];
+            /** @description Not authenticated: UNAUTHENTICATED. */
+            401: components["responses"]["Unauthorized"];
+            /** @description Not allowed: PERMISSION_DENIED. */
+            403: components["responses"]["Forbidden"];
+            /** @description Not found: NOT_FOUND. */
+            404: components["responses"]["NotFound"];
             /** @description Rate limited: RATE_LIMITED. */
             429: components["responses"]["TooManyRequests"];
             /** @description Internal error: INTERNAL. */

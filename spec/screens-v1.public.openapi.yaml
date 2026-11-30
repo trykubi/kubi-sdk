@@ -60,7 +60,7 @@ info:
     `/v1` only grows. Ignore fields, enum values and error codes you do not know yet. A route that will go away sends `Deprecation` and `Sunset` headers first.
 
 
-    Routes only a signed-in person can call from the dashboard (reading and setting a screen's proxy, setting and deleting secrets) are left out: an API key or OAuth token cannot call them.
+    Routes only a signed-in person can call from the dashboard (reading and setting a screen's proxy) are left out: an API key or OAuth token cannot call them.
   contact:
     name: Kubi support
     email: support@trykubi.com
@@ -98,9 +98,9 @@ tags:
   description: Who is calling, limits, and the spec itself.
 - name: Network
   description: Reach services inside a screen through its ports, and send its traffic through your own proxy.
-- name: Secrets
-  description: Values kept in each screen's memory and put into every command's environment, never on its disk.
-    The API never shows them.
+- name: Vaults
+  description: 'Named sets of secrets attached to screens: values kept in each screen''s memory and put into every
+    command''s environment, never on its disk. The API never shows them.'
 paths:
   /screens:
     get:
@@ -5775,16 +5775,16 @@ paths:
           import { Kubi } from "@trykubi/sdk";
           const client = new Kubi(); // reads KUBI_API_KEY
           const { data } = await client.screen("scr_7f2kq9w3x8m4b6tzp1ac").ports.list();
-  /secrets:
+  /vaults:
     get:
-      operationId: listSecrets
-      summary: List secrets
+      operationId: listVaults
+      summary: List vaults
       description: |-
         Needs the `read` permission. Answers within 2 s.
 
-        Names and the screens they apply to, never values.
+        Each vault with its secrets' names and its screens, never a value. A key bound to some screens sees the vaults on them, unless it has `vaults`.
       tags:
-      - Secrets
+      - Vaults
       security:
       - bearerAuth: []
       responses:
@@ -5806,14 +5806,19 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SecretList'
+                $ref: '#/components/schemas/VaultList'
               examples:
                 page:
                   value:
                     data:
-                    - name: STRIPE_TEST_KEY
+                    - id: vlt_01jb8c4n7q2w5x9m3k6p
+                      name: stripe-test
                       screen_ids:
                       - scr_7f2kq9w3x8m4b6tzp1ac
+                      secrets:
+                      - name: STRIPE_TEST_KEY
+                        updated_at: '2026-10-22T09:14:07Z'
+                      created_at: '2026-10-22T09:14:07Z'
                       updated_at: '2026-10-22T09:14:07Z'
                     next: null
         '400':
@@ -5832,7 +5837,587 @@ paths:
       - lang: Shell
         label: curl
         source: |-
-          curl 'https://api.trykubi.com/v1/secrets' \
+          curl 'https://api.trykubi.com/v1/vaults' \
+            -H "Authorization: Bearer $KUBI_API_KEY"
+    post:
+      operationId: createVault
+      summary: Create a vault
+      description: |-
+        Needs the `vaults` permission. Answers within 2 s.
+
+        A named, empty set of secrets, attached to the screens you list, to every screen (`screen_ids: null`) or to none yet. At most 50 per organization. A vault outlives its screens. Needs a person or `vaults`.
+      tags:
+      - Vaults
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VaultCreate'
+            examples:
+              one:
+                value:
+                  name: stripe-test
+                  screen_ids:
+                  - scr_7f2kq9w3x8m4b6tzp1ac
+      responses:
+        '201':
+          description: Created.
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimitPolicy'
+            Idempotent-Replayed:
+              $ref: '#/components/headers/IdempotentReplayed'
+            Billing-Warning:
+              $ref: '#/components/headers/BillingWarning'
+            Deprecation:
+              $ref: '#/components/headers/Deprecation'
+            Sunset:
+              $ref: '#/components/headers/Sunset'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Vault'
+              examples:
+                made:
+                  value:
+                    id: vlt_01jb8c4n7q2w5x9m3k6p
+                    name: stripe-test
+                    screen_ids:
+                    - scr_7f2kq9w3x8m4b6tzp1ac
+                    secrets: []
+                    created_at: '2026-10-22T09:14:07Z'
+                    updated_at: '2026-10-22T09:14:07Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+          description: 'Bad request: INVALID_ARGUMENT.'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+          description: 'Not authenticated: UNAUTHENTICATED.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+          description: 'Not allowed: PERMISSION_DENIED.'
+        '404':
+          $ref: '#/components/responses/NotFound'
+          description: 'Not found: NOT_FOUND.'
+        '409':
+          $ref: '#/components/responses/Conflict'
+          description: 'Conflict with the screen''s state: IDEMPOTENCY_KEY_IN_USE.'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+          description: 'Unsupported media type: UNSUPPORTED_MEDIA_TYPE.'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+          description: 'Unprocessable: IDEMPOTENCY_KEY_REUSED.'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+          description: 'Rate limited: RATE_LIMITED.'
+        '500':
+          $ref: '#/components/responses/InternalError'
+          description: 'Internal error: INTERNAL.'
+      x-codeSamples:
+      - lang: Shell
+        label: curl
+        source: |-
+          curl -X POST 'https://api.trykubi.com/v1/vaults' \
+            -H "Authorization: Bearer $KUBI_API_KEY" \
+            -H "Idempotency-Key: $(uuidgen)" \
+            -H 'Content-Type: application/json' \
+            -d '{"name": "stripe-test", "screen_ids": ["scr_7f2kq9w3x8m4b6tzp1ac"]}'
+  /vaults/{vault_id}:
+    get:
+      operationId: getVault
+      summary: Read a vault
+      description: |-
+        Needs the `read` permission. Answers within 2 s.
+
+        Its name, its secrets' names and its screens, never a value.
+      tags:
+      - Vaults
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/VaultId'
+      responses:
+        '200':
+          description: Success.
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimitPolicy'
+            Billing-Warning:
+              $ref: '#/components/headers/BillingWarning'
+            Deprecation:
+              $ref: '#/components/headers/Deprecation'
+            Sunset:
+              $ref: '#/components/headers/Sunset'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Vault'
+              examples:
+                vault:
+                  value:
+                    id: vlt_01jb8c4n7q2w5x9m3k6p
+                    name: stripe-test
+                    screen_ids:
+                    - scr_7f2kq9w3x8m4b6tzp1ac
+                    secrets:
+                    - name: STRIPE_TEST_KEY
+                      updated_at: '2026-10-22T09:14:07Z'
+                    created_at: '2026-10-22T09:14:07Z'
+                    updated_at: '2026-10-22T09:14:07Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+          description: 'Bad request: INVALID_ARGUMENT.'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+          description: 'Not authenticated: UNAUTHENTICATED.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+          description: 'Not allowed: PERMISSION_DENIED.'
+        '404':
+          $ref: '#/components/responses/NotFound'
+          description: 'Not found: NOT_FOUND.'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+          description: 'Rate limited: RATE_LIMITED.'
+        '500':
+          $ref: '#/components/responses/InternalError'
+          description: 'Internal error: INTERNAL.'
+      x-codeSamples:
+      - lang: Shell
+        label: curl
+        source: |-
+          curl 'https://api.trykubi.com/v1/vaults/vlt_01jb8c4n7q2w5x9m3k6p' \
+            -H "Authorization: Bearer $KUBI_API_KEY"
+    patch:
+      operationId: updateVault
+      summary: Rename a vault or change its screens
+      description: |-
+        Needs the `vaults` permission. Answers within 2 s.
+
+        Only the fields you send change; `screen_ids` replaces the whole list. Screens it leaves lose its secrets at once, screens it reaches get them at once. Two vaults with the same secret name never reach one screen: a change that would do it is refused with INVALID_ARGUMENT (`details.problem` `conflict`, naming the secret and both vaults). Needs a person or `vaults`.
+      tags:
+      - Vaults
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/VaultId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VaultUpdate'
+            examples:
+              all:
+                value:
+                  screen_ids: null
+      responses:
+        '200':
+          description: Success.
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimitPolicy'
+            Billing-Warning:
+              $ref: '#/components/headers/BillingWarning'
+            Deprecation:
+              $ref: '#/components/headers/Deprecation'
+            Sunset:
+              $ref: '#/components/headers/Sunset'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Vault'
+              examples:
+                vault:
+                  value:
+                    id: vlt_01jb8c4n7q2w5x9m3k6p
+                    name: stripe-test
+                    screen_ids:
+                    - scr_7f2kq9w3x8m4b6tzp1ac
+                    secrets:
+                    - name: STRIPE_TEST_KEY
+                      updated_at: '2026-10-22T09:14:07Z'
+                    created_at: '2026-10-22T09:14:07Z'
+                    updated_at: '2026-10-22T09:14:07Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+          description: 'Bad request: INVALID_ARGUMENT.'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+          description: 'Not authenticated: UNAUTHENTICATED.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+          description: 'Not allowed: PERMISSION_DENIED.'
+        '404':
+          $ref: '#/components/responses/NotFound'
+          description: 'Not found: NOT_FOUND.'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+          description: 'Unsupported media type: UNSUPPORTED_MEDIA_TYPE.'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+          description: 'Rate limited: RATE_LIMITED.'
+        '500':
+          $ref: '#/components/responses/InternalError'
+          description: 'Internal error: INTERNAL.'
+      x-codeSamples:
+      - lang: Shell
+        label: curl
+        source: |-
+          curl -X PATCH 'https://api.trykubi.com/v1/vaults/vlt_01jb8c4n7q2w5x9m3k6p' \
+            -H "Authorization: Bearer $KUBI_API_KEY" \
+            -H 'Content-Type: application/json' \
+            -d '{"screen_ids": null}'
+    delete:
+      operationId: deleteVault
+      summary: Delete a vault
+      description: |-
+        Needs the `vaults` permission. Answers within 2 s.
+
+        Deletes it and its secrets; its screens lose them at once. Needs a person or `vaults`.
+      tags:
+      - Vaults
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/VaultId'
+      responses:
+        '204':
+          description: Deleted.
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimitPolicy'
+            Billing-Warning:
+              $ref: '#/components/headers/BillingWarning'
+            Deprecation:
+              $ref: '#/components/headers/Deprecation'
+            Sunset:
+              $ref: '#/components/headers/Sunset'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+          description: 'Bad request: INVALID_ARGUMENT.'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+          description: 'Not authenticated: UNAUTHENTICATED.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+          description: 'Not allowed: PERMISSION_DENIED.'
+        '404':
+          $ref: '#/components/responses/NotFound'
+          description: 'Not found: NOT_FOUND.'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+          description: 'Rate limited: RATE_LIMITED.'
+        '500':
+          $ref: '#/components/responses/InternalError'
+          description: 'Internal error: INTERNAL.'
+      x-codeSamples:
+      - lang: Shell
+        label: curl
+        source: |-
+          curl -X DELETE 'https://api.trykubi.com/v1/vaults/vlt_01jb8c4n7q2w5x9m3k6p' \
+            -H "Authorization: Bearer $KUBI_API_KEY"
+  /vaults/{vault_id}/secrets/{name}:
+    put:
+      operationId: setSecret
+      summary: Set a secret
+      description: |-
+        Needs the `vaults` permission. Answers within 2 s.
+
+        Write-only. The value reaches every screen the vault is attached to in memory, never on its disk: it is read at `/home/user/.config/kubi/secrets.env`, readable only by the desktop user, and set in the environment of every command run through exec; a change reaches running screens at once. No call ever returns it. Programs on the screen, the agent included, can read it, so use keys you can revoke. Typed text that matches a secret is replaced in history. At most 100 per vault. Two vaults with the same secret name never reach one screen: a change that would do it is refused with INVALID_ARGUMENT (`details.problem` `conflict`, naming the secret and both vaults). Needs a person or `vaults`.
+      tags:
+      - Vaults
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/VaultId'
+      - $ref: '#/components/parameters/SecretName'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SecretWrite'
+            examples:
+              stripe:
+                value:
+                  value: sk_test_51Example
+      responses:
+        '200':
+          description: Success.
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimitPolicy'
+            Billing-Warning:
+              $ref: '#/components/headers/BillingWarning'
+            Deprecation:
+              $ref: '#/components/headers/Deprecation'
+            Sunset:
+              $ref: '#/components/headers/Sunset'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Vault'
+              examples:
+                vault:
+                  value:
+                    id: vlt_01jb8c4n7q2w5x9m3k6p
+                    name: stripe-test
+                    screen_ids:
+                    - scr_7f2kq9w3x8m4b6tzp1ac
+                    secrets:
+                    - name: STRIPE_TEST_KEY
+                      updated_at: '2026-10-22T09:14:07Z'
+                    created_at: '2026-10-22T09:14:07Z'
+                    updated_at: '2026-10-22T09:14:07Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+          description: 'Bad request: INVALID_ARGUMENT.'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+          description: 'Not authenticated: UNAUTHENTICATED.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+          description: 'Not allowed: PERMISSION_DENIED.'
+        '404':
+          $ref: '#/components/responses/NotFound'
+          description: 'Not found: NOT_FOUND.'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+          description: 'Unsupported media type: UNSUPPORTED_MEDIA_TYPE.'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+          description: 'Rate limited: RATE_LIMITED.'
+        '500':
+          $ref: '#/components/responses/InternalError'
+          description: 'Internal error: INTERNAL.'
+      x-codeSamples:
+      - lang: Shell
+        label: curl
+        source: |-
+          curl -X PUT 'https://api.trykubi.com/v1/vaults/vlt_01jb8c4n7q2w5x9m3k6p/secrets/STRIPE_TEST_KEY' \
+            -H "Authorization: Bearer $KUBI_API_KEY" \
+            -H 'Content-Type: application/json' \
+            -d '{"value": "sk_test_51Example"}'
+    delete:
+      operationId: deleteSecret
+      summary: Delete a secret
+      description: |-
+        Needs the `vaults` permission. Answers within 2 s.
+
+        Removes it from the screens' file and from commands started afterwards. Needs a person or `vaults`.
+      tags:
+      - Vaults
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/VaultId'
+      - $ref: '#/components/parameters/SecretName'
+      responses:
+        '204':
+          description: Deleted.
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimitPolicy'
+            Billing-Warning:
+              $ref: '#/components/headers/BillingWarning'
+            Deprecation:
+              $ref: '#/components/headers/Deprecation'
+            Sunset:
+              $ref: '#/components/headers/Sunset'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+          description: 'Bad request: INVALID_ARGUMENT.'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+          description: 'Not authenticated: UNAUTHENTICATED.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+          description: 'Not allowed: PERMISSION_DENIED.'
+        '404':
+          $ref: '#/components/responses/NotFound'
+          description: 'Not found: NOT_FOUND.'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+          description: 'Rate limited: RATE_LIMITED.'
+        '500':
+          $ref: '#/components/responses/InternalError'
+          description: 'Internal error: INTERNAL.'
+      x-codeSamples:
+      - lang: Shell
+        label: curl
+        source: |-
+          curl -X DELETE 'https://api.trykubi.com/v1/vaults/vlt_01jb8c4n7q2w5x9m3k6p/secrets/STRIPE_TEST_KEY' \
+            -H "Authorization: Bearer $KUBI_API_KEY"
+  /vaults/{vault_id}/screens/{screen_id}:
+    put:
+      operationId: attachVault
+      summary: Attach a vault to a screen
+      description: |-
+        Needs the `vaults` permission. Answers within 2 s.
+
+        The screen gets the vault's secrets at once. Attaching it again changes nothing. Two vaults with the same secret name never reach one screen: a change that would do it is refused with INVALID_ARGUMENT (`details.problem` `conflict`, naming the secret and both vaults). Needs a person or `vaults`.
+      tags:
+      - Vaults
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/VaultId'
+      - $ref: '#/components/parameters/ScreenId'
+      responses:
+        '200':
+          description: Success.
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimitPolicy'
+            Billing-Warning:
+              $ref: '#/components/headers/BillingWarning'
+            Deprecation:
+              $ref: '#/components/headers/Deprecation'
+            Sunset:
+              $ref: '#/components/headers/Sunset'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Vault'
+              examples:
+                vault:
+                  value:
+                    id: vlt_01jb8c4n7q2w5x9m3k6p
+                    name: stripe-test
+                    screen_ids:
+                    - scr_7f2kq9w3x8m4b6tzp1ac
+                    secrets:
+                    - name: STRIPE_TEST_KEY
+                      updated_at: '2026-10-22T09:14:07Z'
+                    created_at: '2026-10-22T09:14:07Z'
+                    updated_at: '2026-10-22T09:14:07Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+          description: 'Bad request: INVALID_ARGUMENT.'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+          description: 'Not authenticated: UNAUTHENTICATED.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+          description: 'Not allowed: PERMISSION_DENIED.'
+        '404':
+          $ref: '#/components/responses/NotFound'
+          description: 'Not found: NOT_FOUND, SCREEN_NOT_FOUND.'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+          description: 'Rate limited: RATE_LIMITED.'
+        '500':
+          $ref: '#/components/responses/InternalError'
+          description: 'Internal error: INTERNAL.'
+      x-codeSamples:
+      - lang: Shell
+        label: curl
+        source: |-
+          curl -X PUT 'https://api.trykubi.com/v1/vaults/vlt_01jb8c4n7q2w5x9m3k6p/screens/scr_7f2kq9w3x8m4b6tzp1ac' \
+            -H "Authorization: Bearer $KUBI_API_KEY"
+    delete:
+      operationId: detachVault
+      summary: Detach a vault from a screen
+      description: |-
+        Needs the `vaults` permission. Answers within 2 s.
+
+        The screen loses the vault's secrets at once. A vault on every screen is narrowed with updateVault instead. Needs a person or `vaults`.
+      tags:
+      - Vaults
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/VaultId'
+      - $ref: '#/components/parameters/ScreenId'
+      responses:
+        '200':
+          description: Success.
+          headers:
+            Request-Id:
+              $ref: '#/components/headers/RequestId'
+            RateLimit:
+              $ref: '#/components/headers/RateLimit'
+            RateLimit-Policy:
+              $ref: '#/components/headers/RateLimitPolicy'
+            Billing-Warning:
+              $ref: '#/components/headers/BillingWarning'
+            Deprecation:
+              $ref: '#/components/headers/Deprecation'
+            Sunset:
+              $ref: '#/components/headers/Sunset'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Vault'
+              examples:
+                vault:
+                  value:
+                    id: vlt_01jb8c4n7q2w5x9m3k6p
+                    name: stripe-test
+                    screen_ids: []
+                    secrets:
+                    - name: STRIPE_TEST_KEY
+                      updated_at: '2026-10-22T09:14:07Z'
+                    created_at: '2026-10-22T09:14:07Z'
+                    updated_at: '2026-10-22T09:14:07Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+          description: 'Bad request: INVALID_ARGUMENT.'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+          description: 'Not authenticated: UNAUTHENTICATED.'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+          description: 'Not allowed: PERMISSION_DENIED.'
+        '404':
+          $ref: '#/components/responses/NotFound'
+          description: 'Not found: NOT_FOUND.'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+          description: 'Rate limited: RATE_LIMITED.'
+        '500':
+          $ref: '#/components/responses/InternalError'
+          description: 'Internal error: INTERNAL.'
+      x-codeSamples:
+      - lang: Shell
+        label: curl
+        source: |-
+          curl -X DELETE 'https://api.trykubi.com/v1/vaults/vlt_01jb8c4n7q2w5x9m3k6p/screens/scr_7f2kq9w3x8m4b6tzp1ac' \
             -H "Authorization: Bearer $KUBI_API_KEY"
 components:
   schemas:
@@ -5896,7 +6481,7 @@ components:
         - `ORGANIZATION_SUSPENDED` (403): The organization is suspended. Stop and tell the user.
         - `ACCOUNT_PENDING` (403): The account is waiting for approval. Stop and tell the user.
         - `SCREEN_NOT_FOUND` (404): No such screen in your organization (the same answer for another organization's id). List screens for a valid id.
-        - `NOT_FOUND` (404): No such operation, exec, key, app, export, template, snapshot or saved screenshot (saved ones go after 30 days). Check the id.
+        - `NOT_FOUND` (404): No such operation, exec, key, app, export, template, snapshot, vault, secret or saved screenshot (saved ones go after 30 days). Check the id.
         - `FILE_NOT_FOUND` (404): Nothing at that path on the screen. List the folder with listFiles.
         - `NO_CAPACITY` (409): No free machine for a new screen right now; nothing was charged. Retry after retry_after.
         - `STALE_OBSERVATION` (409): Input ran (anyone's, a person's in the live view included) or the screen restarted since your screenshot (details.acted_since, details.restarted). Act on details.latest_screenshot_id if present, else take a new screenshot.
@@ -6154,12 +6739,14 @@ components:
       - exec
       - power
       - network
+      - vaults
       maxLength: 10
       title: Permission
       description: 'read: see screens, screenshots and history. control: act on the GUI. exec: run commands, read,
         write and list files. power: create, start, stop, restart (and, for API keys, delete). network: open, read
-        and close a screen''s ports; off unless ticked on the key. The first four are also the OAuth scopes; MCP
-        clients can''t have network.'
+        and close a screen''s ports; off unless ticked on the key. vaults: create, change and delete vaults, write
+        their secrets and attach them to screens, anywhere in the organization; API keys only, off unless ticked
+        on the key. The first four are also the OAuth scopes; MCP clients can''t have network or vaults.'
     Coordinate:
       type: integer
       format: int32
@@ -6797,6 +7384,15 @@ components:
           maxLength: 9
           description: The desktop's size. Screenshots come at 1280x720 either way unless a call asks for `full`.
             A template's screen keeps the template's size.
+        vault_ids:
+          type: array
+          items:
+            type: string
+            pattern: ^vlt_[0-9a-z]{20}$
+            maxLength: 24
+          maxItems: 20
+          description: 'Attach these vaults to the screen, so it starts with their secrets. Needs a person or the
+            `vaults` permission. Two vaults holding the same secret name: INVALID_ARGUMENT.'
       additionalProperties: false
     ScreenUpdate:
       type: object
@@ -7698,9 +8294,10 @@ components:
         keys:
           type: string
           maxLength: 100
-          pattern: ^[A-Za-z0-9_+ -]{1,100}$
-          description: 'A key or `+`-joined chord: `enter`, `ctrl+s`, `alt+tab`. xdotool names (`Return`), OpenAI''s
-            upper-case names and Playwright names are accepted as aliases.'
+          pattern: ^[!-~ ]{1,100}$
+          description: 'A key or `+`-joined chord: `enter`, `ctrl+s`, `alt+tab`, `ctrl+[`. xdotool names (`Return`,
+            `bracketleft`), OpenAI''s upper-case names and Playwright names are accepted as aliases; one printable
+            character is that key, and the plus key is `plus`.'
         repeat:
           type: integer
           format: int32
@@ -7729,9 +8326,10 @@ components:
         keys:
           type: string
           maxLength: 100
-          pattern: ^[A-Za-z0-9_+ -]{1,100}$
-          description: 'A key or `+`-joined chord: `enter`, `ctrl+s`, `alt+tab`. xdotool names (`Return`), OpenAI''s
-            upper-case names and Playwright names are accepted as aliases.'
+          pattern: ^[!-~ ]{1,100}$
+          description: 'A key or `+`-joined chord: `enter`, `ctrl+s`, `alt+tab`, `ctrl+[`. xdotool names (`Return`,
+            `bracketleft`), OpenAI''s upper-case names and Playwright names are accepted as aliases; one printable
+            character is that key, and the plus key is `plus`.'
       additionalProperties: false
     ActionKeyUp:
       type: object
@@ -7748,9 +8346,10 @@ components:
         keys:
           type: string
           maxLength: 100
-          pattern: ^[A-Za-z0-9_+ -]{1,100}$
-          description: 'A key or `+`-joined chord: `enter`, `ctrl+s`, `alt+tab`. xdotool names (`Return`), OpenAI''s
-            upper-case names and Playwright names are accepted as aliases.'
+          pattern: ^[!-~ ]{1,100}$
+          description: 'A key or `+`-joined chord: `enter`, `ctrl+s`, `alt+tab`, `ctrl+[`. xdotool names (`Return`,
+            `bracketleft`), OpenAI''s upper-case names and Playwright names are accepted as aliases; one printable
+            character is that key, and the plus key is `plus`.'
       additionalProperties: false
     ActionWait:
       type: object
@@ -8991,7 +9590,7 @@ components:
         keys:
           type: string
           maxLength: 100
-          pattern: ^[A-Za-z0-9_+ -]{1,100}$
+          pattern: ^[!-~ ]{1,100}$
           description: 'press: a key or chord, as in `key`.'
         url:
           type: string
@@ -9354,8 +9953,8 @@ components:
           type: string
           maxLength: 40
           description: "`call` for a call on the screen; otherwise an event such as screen.created, screen.deleted,\
-            \ key.created, key.revoked, app.connected, secret.set, proxy.set, control.taken or control.released.\
-            \ New kinds may appear."
+            \ key.created, key.revoked, app.connected, vault.created, vault.attached, secret.set, proxy.set, control.taken\
+            \ or control.released. New kinds may appear."
         operation:
           oneOf:
           - type: string
@@ -9726,14 +10325,49 @@ components:
           default: token
           maxLength: 5
       additionalProperties: false
-    Secret:
+    SecretWrite:
       type: object
-      title: Secret
-      description: 'Name and screens only: the value is never shown.'
+      title: SecretWrite
+      required:
+      - value
+      properties:
+        value:
+          type: string
+          maxLength: 8192
+          format: password
+          minLength: 1
+      additionalProperties: false
+    VaultSecret:
+      type: object
+      title: VaultSecret
+      description: 'A secret''s name only: the value is never shown.'
       required:
       - name
       - updated_at
       properties:
+        name:
+          type: string
+          maxLength: 64
+        updated_at:
+          type: string
+          format: date-time
+          maxLength: 40
+    Vault:
+      type: object
+      title: Vault
+      description: A named set of secrets and the screens it is attached to. Values are never shown.
+      required:
+      - id
+      - name
+      - screen_ids
+      - secrets
+      - created_at
+      - updated_at
+      properties:
+        id:
+          type: string
+          pattern: ^vlt_[0-9a-z]{20}$
+          maxLength: 24
         name:
           type: string
           maxLength: 64
@@ -9745,14 +10379,24 @@ components:
               pattern: ^scr_[0-9a-z]{20}$
               maxLength: 24
             maxItems: 100
+            description: 'The screens it is attached to; null: every screen in the organization, new ones too.'
           - type: "null"
+        secrets:
+          type: array
+          items:
+            $ref: '#/components/schemas/VaultSecret'
+          maxItems: 100
+        created_at:
+          type: string
+          format: date-time
+          maxLength: 40
         updated_at:
           type: string
           format: date-time
           maxLength: 40
-    SecretList:
+    VaultList:
       type: object
-      title: SecretList
+      title: VaultList
       required:
       - data
       - next
@@ -9760,13 +10404,57 @@ components:
         data:
           type: array
           items:
-            $ref: '#/components/schemas/Secret'
+            $ref: '#/components/schemas/Vault'
           maxItems: 100
         next:
           oneOf:
           - type: string
             maxLength: 200
           - type: "null"
+    VaultCreate:
+      type: object
+      title: VaultCreate
+      required:
+      - name
+      properties:
+        name:
+          type: string
+          maxLength: 64
+          minLength: 1
+          description: Unique in the organization.
+        screen_ids:
+          oneOf:
+          - type: array
+            items:
+              type: string
+              pattern: ^scr_[0-9a-z]{20}$
+              maxLength: 24
+            maxItems: 100
+            description: 'The screens it is attached to; null: every screen in the organization, new ones too.'
+          - type: "null"
+          description: 'Default: no screen yet. null: every screen, new ones too.'
+      additionalProperties: false
+    VaultUpdate:
+      type: object
+      title: VaultUpdate
+      description: Only the fields you send change.
+      properties:
+        name:
+          type: string
+          maxLength: 64
+          minLength: 1
+        screen_ids:
+          oneOf:
+          - type: array
+            items:
+              type: string
+              pattern: ^scr_[0-9a-z]{20}$
+              maxLength: 24
+            maxItems: 100
+            description: 'The screens it is attached to; null: every screen in the organization, new ones too.'
+          - type: "null"
+          description: 'Replaces the whole list. null: every screen, new ones too.'
+      additionalProperties: false
     ClickRequest:
       type: object
       title: ClickRequest
@@ -9878,9 +10566,10 @@ components:
         keys:
           type: string
           maxLength: 100
-          pattern: ^[A-Za-z0-9_+ -]{1,100}$
-          description: 'A key or `+`-joined chord: `enter`, `ctrl+s`, `alt+tab`. xdotool names (`Return`), OpenAI''s
-            upper-case names and Playwright names are accepted as aliases.'
+          pattern: ^[!-~ ]{1,100}$
+          description: 'A key or `+`-joined chord: `enter`, `ctrl+s`, `alt+tab`, `ctrl+[`. xdotool names (`Return`,
+            `bracketleft`), OpenAI''s upper-case names and Playwright names are accepted as aliases; one printable
+            character is that key, and the plus key is `plus`.'
         repeat:
           type: integer
           format: int32
@@ -10177,6 +10866,26 @@ components:
         maxLength: 1024
         minLength: 1
       example: /home/user/report.pdf
+    VaultId:
+      name: vault_id
+      in: path
+      required: true
+      description: Vault id (`vlt_...`).
+      schema:
+        type: string
+        pattern: ^vlt_[0-9a-z]{20}$
+        maxLength: 24
+      example: vlt_01jb8c4n7q2w5x9m3k6p
+    SecretName:
+      name: name
+      in: path
+      required: true
+      description: 'Secret name, upper case: the env var commands see.'
+      schema:
+        type: string
+        maxLength: 64
+        pattern: ^[A-Z][A-Z0-9_]{0,63}$
+      example: STRIPE_TEST_KEY
     ScreenshotId:
       name: screenshot_id
       in: path
@@ -10542,8 +11251,8 @@ components:
               value:
                 error:
                   code: NOT_FOUND
-                  message: No such operation, exec, key, app, export, template, snapshot or saved screenshot (saved
-                    ones go after 30 days). Check the id.
+                  message: No such operation, exec, key, app, export, template, snapshot, vault, secret or saved
+                    screenshot (saved ones go after 30 days). Check the id.
                   request_id: req_01jb7q0x9v2k8m4n6p3r
                   retryable: false
                   retry_after: null
@@ -10909,5 +11618,5 @@ components:
       bearerFormat: API key
       description: 'An API key from the dashboard (`kubi_...`, read from `KUBI_API_KEY` by the SDK). Keys carry
         permissions: `read` (see screens, screenshots, history), `control` (click, type, scroll), `exec` (commands
-        and files) and `power` (create, start, stop, delete). MCP clients sign in with OAuth at the hosted MCP server
-        instead; this API refuses those tokens.'
+        and files), `power` (create, start, stop, delete), `network` (ports) and `vaults` (vaults and their secrets).
+        MCP clients sign in with OAuth at the hosted MCP server instead; this API refuses those tokens.'

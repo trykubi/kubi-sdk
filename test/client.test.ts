@@ -8,6 +8,7 @@ const OP = 'op_0123456789abcdefghij'
 const EX = 'ex_0123456789abcdefghij'
 const SHOT = 'shot_0123456789abcdefghij'
 const TPL = 'tpl_0123456789abcdefghij'
+const VLT = 'vlt_0123456789abcdefghij'
 const SNAP = 'snap_0123456789abcdefghij'
 const evt = (n: number) => `evt_${String(n).padStart(20, '0')}`
 
@@ -125,7 +126,15 @@ describe('shape', () => {
     expect(await s.history.screenshot(SHOT)).toBeInstanceOf(Uint8Array)
     await kubi.me()
     await kubi.openApi()
-    await kubi.secrets.list()
+    await kubi.vaults.list()
+    await kubi.vaults.create({ name: 'stripe-test', screen_ids: [SCR] })
+    await kubi.vaults.get(VLT)
+    await kubi.vaults.update(VLT, { screen_ids: null })
+    await kubi.vaults.secrets.set(VLT, 'STRIPE_TEST_KEY', 'sk_test_51Example')
+    expect(await kubi.vaults.secrets.delete(VLT, 'STRIPE_TEST_KEY')).toBeUndefined()
+    await kubi.vaults.screens.attach(VLT, SCR)
+    await kubi.vaults.screens.detach(VLT, SCR)
+    expect(await kubi.vaults.delete(VLT)).toBeUndefined()
     expect([...new Set(api.ops())].sort()).toEqual([...operationIds].sort())
   })
 

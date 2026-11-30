@@ -201,7 +201,8 @@ const kubi = new Kubi({ apiKey: process.env.MY_KUBI_KEY, run: 'nightly-eval-42' 
 
 ## Shape
 
-- `kubi.screens` (list, all, create, get), `kubi.templates`, `kubi.operations` (get, wait), `kubi.secrets`,
+- `kubi.screens` (list, all, create, get), `kubi.templates`, `kubi.operations` (get, wait), `kubi.vaults` (list,
+  get, create, update, delete, `secrets` set and delete, `screens` attach and detach),
   `kubi.me()`, `kubi.openApi()`, and `kubi.raw`, the typed client for every path in the spec.
 - `kubi.screen(id)`: get, update, delete, start, stop, restart, convert, reset, `snapshots`, `operations`;
   screenshot, screenshotImage, zoom, tree; act and the single actions (click, type, press, scroll, drag, move);

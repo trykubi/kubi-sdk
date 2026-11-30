@@ -19,7 +19,7 @@ export type ApiError = Schemas['Error']
 /** The query parameters of one operation in the spec. */
 export type Query<K extends keyof operations> = NonNullable<operations[K]['parameters']['query']>
 
-export const VERSION = '1.1.0'
+export const VERSION = '1.2.0'
 const DEFAULT_BASE_URL = 'https://api.trykubi.com/v1'
 const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 /** A retry the API asks to come back later than this is handed to the caller instead of waited for. */
@@ -244,9 +244,45 @@ export class Kubi {
     },
   }
 
-  readonly secrets = {
-    /** Names and scopes, never values. */
-    list: () => unwrap(this.raw.GET('/secrets')),
+  /** Named sets of secrets attached to screens. Changes need a person or a key with `vaults`; no call returns a value. */
+  readonly vaults = {
+    /** Each vault with its secrets' names and its screens. */
+    list: () => unwrap(this.raw.GET('/vaults')),
+    get: (id: string) => unwrap(this.raw.GET('/vaults/{vault_id}', { params: { path: { vault_id: id } } })),
+    create: (body: Schemas['VaultCreate']) => unwrap(this.raw.POST('/vaults', { body })),
+    /** Rename it, or replace its screens (`null`: every screen, new ones too). */
+    update: (id: string, body: Schemas['VaultUpdate']) =>
+      unwrap(this.raw.PATCH('/vaults/{vault_id}', { params: { path: { vault_id: id } }, body })),
+    delete: async (id: string): Promise<void> => {
+      await unwrap(this.raw.DELETE('/vaults/{vault_id}', { params: { path: { vault_id: id } } }))
+    },
+    secrets: {
+      /** Write-only: the value reaches every screen the vault is attached to. */
+      set: (id: string, name: string, value: string) =>
+        unwrap(
+          this.raw.PUT('/vaults/{vault_id}/secrets/{name}', {
+            params: { path: { vault_id: id, name } },
+            body: { value },
+          }),
+        ),
+      delete: async (id: string, name: string): Promise<void> => {
+        await unwrap(this.raw.DELETE('/vaults/{vault_id}/secrets/{name}', { params: { path: { vault_id: id, name } } }))
+      },
+    },
+    screens: {
+      attach: (id: string, screenId: string) =>
+        unwrap(
+          this.raw.PUT('/vaults/{vault_id}/screens/{screen_id}', {
+            params: { path: { vault_id: id, screen_id: screenId } },
+          }),
+        ),
+      detach: (id: string, screenId: string) =>
+        unwrap(
+          this.raw.DELETE('/vaults/{vault_id}/screens/{screen_id}', {
+            params: { path: { vault_id: id, screen_id: screenId } },
+          }),
+        ),
+    },
   }
 
   /** The organization, this credential's permissions and screens, limits. Call it first. */
