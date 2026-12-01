@@ -89,7 +89,7 @@ for (let step = 0; step < 20; step++) {
 }
 ```
 
-`act` takes 1 to 20 actions in one batch: click, move, drag, scroll, type, key, wait, settle, zoom and more. Each has
+`act` takes 1 to 50 actions in one batch: click, move, drag, scroll, type, key, wait, settle, zoom and more. Each has
 its own method too (`click`, `type`, `press`, `scroll`, `drag`, `move`). How each model's computer-use actions map to
 these: [Claude, OpenAI and Gemini](https://docs.trykubi.com/guides/models).
 
