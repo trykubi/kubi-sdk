@@ -859,7 +859,7 @@ export interface paths {
          * Read the screen's history
          * @description Needs the `read` permission. Answers within 28 s.
          *
-         *     Every call made on the screen, newest first: what was called, its parameters and typed text, which key or app called it, its run label, the result, how long it took and the screenshot it returned. Changes to the screen are rows too. Kept 30 days, also after the screen is deleted: a deleted screen's history stays readable by its id, read only. With detailed history off, rows keep only what was called, by whom, when and the result. The live view is never recorded, and typed text that matches an organization secret is replaced. Rows are written after the reply, never on the call's path. To follow live, pass `since` (a row id) with `wait_s` and get newer rows oldest first.
+         *     Every call made on the screen, newest first: what was called, its parameters and typed text, which key or app called it, its run label, the result, how long it took and the screenshot it returned. Changes to the screen are rows too. Kept 30 days, also after the screen is deleted: a deleted screen's history stays readable by its id, read only. With detailed history off, rows keep only what was called, by whom, when and the result. The live view is never recorded, and typed text that matches an organization secret is replaced. Rows are written after the reply, never on the call's path. To follow live, pass `since` (a row id) with `wait_s` and get newer rows oldest first; without `since`, `wait_s` waits for the first matching row.
          */
         get: operations["listHistory"];
         put?: never;

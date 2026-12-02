@@ -602,15 +602,21 @@ export class ScreenClient {
     opts: Omit<Query<'listHistory'>, 'after' | 'wait_s' | 'limit'> & { signal?: AbortSignal } = {},
   ): AsyncGenerator<HistoryEntry> {
     let { since, signal, ...filters } = opts
+    let emptyWait = 500
     try {
       if (!since) since = (await this.history.list({ ...filters, limit: 1 }, signal)).data[0]?.id
       while (!signal?.aborted) {
+        const started = Date.now()
         const page = await this.history.list({ ...filters, since, wait_s: MAX_WAIT_S }, signal)
         // Without a row to start from the API answers newest first; follow mode is oldest first.
         const rows: HistoryEntry[] = since ? page.data : [...page.data].reverse()
         for (const row of rows) {
           since = row.id
           yield row
+        }
+        if (!since && !rows.length && Date.now() - started < 1000) {
+          await sleep(emptyWait, signal)
+          emptyWait = Math.min(emptyWait * 2, 5000)
         }
       }
     } catch (e) {

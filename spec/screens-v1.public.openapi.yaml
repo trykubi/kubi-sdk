@@ -15,11 +15,11 @@ info:
     2. Look at your screen: `GET /screens/{screen_id}/screenshot` returns the image and a `screenshot_id`.
     3. Act on what you saw: `POST /screens/{screen_id}/click` with `x`, `y`, the `screenshot_id` and `"screenshot": "after"`. The reply carries the screen after the click.
 
-    A new screen boots in about 90 seconds. Every route starts with `https://api.trykubi.com/v1`.
+    A blank screen is ready in about 5 seconds, one from a template in about 20. Every route starts with `https://api.trykubi.com/v1`.
 
     ## Authentication
 
-    Send `Authorization: Bearer <key>` on every request. A key carries permissions: `read` (see screens, screenshots and history), `control` (click, type, scroll), `exec` (run commands, read and write files) and `power` (create, start, stop and delete screens). MCP clients sign in with OAuth at the hosted MCP server instead and get the same permissions on the screens the person picks; this API refuses those tokens. People sign in to the dashboard, not through this API: sign-in, sessions, passkeys and two-factor login are Better Auth routes under `https://console.trykubi.com/api/auth`, outside this spec.
+    Send `Authorization: Bearer <key>` on every request. A key carries permissions: `read` (see screens, screenshots and history), `control` (click, type, scroll), `exec` (run commands, read and write files), `power` (create, start, stop and delete screens), `network` (open and close a screen's ports) and `vaults` (manage vaults and their secrets). `network` and `vaults` are off on new keys. MCP clients sign in with OAuth at the hosted MCP server instead and get the same permissions, never `network` or `vaults`, on the screens the person picks; this API refuses those tokens. People sign in to the dashboard, not through this API: sign-in, sessions, passkeys and two-factor login are Better Auth routes under `https://console.trykubi.com/api/auth`, outside this spec.
 
     ## Errors
 
@@ -76,7 +76,7 @@ tags:
 - name: Operations
   description: Work that takes longer than one call.
 - name: Templates
-  description: Saved screens that new screens start from, in seconds.
+  description: Saved screens that new screens start from, in about 20 seconds.
 - name: Snapshots
   description: Saved states of a screen's disk, and reset to one of them or to how the screen started.
 - name: Screenshots
@@ -5045,7 +5045,7 @@ paths:
       description: |-
         Needs the `read` permission. Answers within 28 s.
 
-        Every call made on the screen, newest first: what was called, its parameters and typed text, which key or app called it, its run label, the result, how long it took and the screenshot it returned. Changes to the screen are rows too. Kept 30 days, also after the screen is deleted: a deleted screen's history stays readable by its id, read only. With detailed history off, rows keep only what was called, by whom, when and the result. The live view is never recorded, and typed text that matches an organization secret is replaced. Rows are written after the reply, never on the call's path. To follow live, pass `since` (a row id) with `wait_s` and get newer rows oldest first.
+        Every call made on the screen, newest first: what was called, its parameters and typed text, which key or app called it, its run label, the result, how long it took and the screenshot it returned. Changes to the screen are rows too. Kept 30 days, also after the screen is deleted: a deleted screen's history stays readable by its id, read only. With detailed history off, rows keep only what was called, by whom, when and the result. The live view is never recorded, and typed text that matches an organization secret is replaced. Rows are written after the reply, never on the call's path. To follow live, pass `since` (a row id) with `wait_s` and get newer rows oldest first; without `since`, `wait_s` waits for the first matching row.
       tags:
       - History
       security:
@@ -5343,10 +5343,10 @@ paths:
                       warning: null
                       manage_url: https://console.trykubi.com/settings/billing
                     limits:
-                      actions_per_call: 20
-                      images_per_reply: 4
+                      actions_per_call: 50
+                      images_per_reply: 1
                       call_time_limit_s: 30
-                      file_max_bytes: 67108864
+                      file_max_bytes: 1073741824
                       requests_per_minute: 300
                       image_calls_per_second: 2
                       calls_per_second: 10
@@ -11441,7 +11441,7 @@ components:
                   outcome: not_applied
                   docs_url: https://docs.trykubi.com/errors#payload_too_large
                   details:
-                    limit_bytes: 67108864
+                    limit_bytes: 1073741824
     UnsupportedMediaType:
       description: 'Unsupported media type. Codes: UNSUPPORTED_MEDIA_TYPE.'
       headers:

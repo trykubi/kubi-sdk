@@ -414,4 +414,57 @@ describe('waiting', () => {
     expect(rows).toEqual([])
     expect(api.calls).toHaveLength(1)
   })
+
+  it('backs off when following from an empty start until rows arrive, oldest first', async () => {
+    vi.useFakeTimers()
+    const kubi = client()
+    api.on(
+      'listHistory',
+      { body: history() },
+      { body: history() },
+      { body: history() },
+      { body: history(3, 2) },
+      { body: history(4) },
+    )
+    const seen: string[] = []
+    const done = (async () => {
+      for await (const row of kubi.screen(SCR).followHistory({ run: 'run_x' })) {
+        seen.push(row.id)
+        if (seen.length === 3) break
+      }
+    })()
+    await vi.advanceTimersByTimeAsync(499)
+    expect(api.calls).toHaveLength(2)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(api.calls).toHaveLength(3)
+    await vi.advanceTimersByTimeAsync(999)
+    expect(api.calls).toHaveLength(3)
+    await vi.advanceTimersByTimeAsync(1)
+    await done
+    expect(seen).toEqual([evt(2), evt(3), evt(4)])
+    const q = api.calls.map((c) => [c.query.get('since'), c.query.get('wait_s'), c.query.get('limit')])
+    expect(q).toEqual([
+      [null, null, '1'],
+      [null, '25', null],
+      [null, '25', null],
+      [null, '25', null],
+      [evt(3), '25', null],
+    ])
+  })
+
+  it('stops cleanly when aborted during an empty-start backoff', async () => {
+    vi.useFakeTimers()
+    const kubi = client()
+    api.on('listHistory', { body: history() }, { body: history() })
+    const stop = new AbortController()
+    const seen: string[] = []
+    const done = (async () => {
+      for await (const row of kubi.screen(SCR).followHistory({ run: 'run_x', signal: stop.signal })) seen.push(row.id)
+    })()
+    await vi.advanceTimersByTimeAsync(100)
+    stop.abort()
+    await done
+    expect(seen).toEqual([])
+    expect(api.calls).toHaveLength(2)
+  })
 })
