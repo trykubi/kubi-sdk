@@ -177,6 +177,7 @@ describe('transport', () => {
     vi.stubEnv('CLAUDE_CODE_SESSION_ID', 'session_1')
     expect(client({ run: 'code_run' }).run).toBe('code_run')
     expect(client({ run: undefined }).run).toBe('env_run')
+    expect(client({ run: '' }).run).toBe('env_run')
     vi.stubEnv('KUBI_RUN', '')
     expect(client({ run: undefined }).run).toBe('session_1')
     vi.stubEnv('CLAUDE_CODE_SESSION_ID', '')
@@ -194,6 +195,21 @@ describe('transport', () => {
     const key = api.calls[0].headers.get('idempotency-key')
     expect(key).toMatch(/^idem_/)
     expect(api.calls[1].headers.get('idempotency-key')).toBe(key)
+  })
+
+  it('releases a retried reply before resending', async () => {
+    const replies: Response[] = []
+    const kubi = client({
+      fetch: (async (req: Request) => {
+        const res = await api.fetch(req)
+        replies.push(res)
+        return res
+      }) as typeof fetch,
+    })
+    api.on('startExec', apiError(503, 'SCREEN_UNAVAILABLE', { retryable: true, retry_after: 0 }))
+    await kubi.screen(SCR).exec({ command: 'echo hi' })
+    expect(replies).toHaveLength(2)
+    expect(replies[0].bodyUsed).toBe(true)
   })
 
   it('gives up after maxRetries', async () => {
@@ -299,6 +315,17 @@ describe('lists', () => {
     expect(api.calls.map((c) => c.query.get('after'))).toEqual([null, 'c1', 'c2'])
     expect(api.calls.every((c) => c.query.get('limit') === '1')).toBe(true)
   })
+
+  it('stops when next points back at the page just read', async () => {
+    const kubi = client()
+    const screen = example('listScreens').data[0]
+    const page = { body: { data: [{ ...screen, id: SCR }], next: 'c1' } }
+    api.on('listScreens', page, page)
+    const ids: string[] = []
+    for await (const s of kubi.screens.all()) ids.push(s.id)
+    expect(ids).toEqual([SCR, SCR])
+    expect(api.calls.map((c) => c.query.get('after'))).toEqual([null, 'c1'])
+  })
 })
 
 describe('waiting', () => {
@@ -368,6 +395,13 @@ describe('waiting', () => {
       { actions: [{ type: 'wait', ms: 20_000 }] },
       { screenshot: 'after', actions: [{ type: 'wait', ms: 5_000 }] },
     ])
+  })
+
+  it('refuses a wait that is not a finite number of ms', async () => {
+    const kubi = client()
+    await expect(kubi.screen(SCR).wait(Number.POSITIVE_INFINITY)).rejects.toBeInstanceOf(RangeError)
+    await expect(kubi.screen(SCR).wait(Number.NaN)).rejects.toBeInstanceOf(RangeError)
+    expect(api.calls).toHaveLength(0)
   })
 
   it('settles', async () => {
