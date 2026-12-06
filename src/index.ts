@@ -157,7 +157,8 @@ export async function* paginate<T>(
   do {
     const p = await page(after)
     yield* p.data
-    after = p.next ?? undefined
+    // A cursor that points back at the page just read would loop forever.
+    after = p.next && p.next !== after ? p.next : undefined
   } while (after)
 }
 
@@ -172,7 +173,7 @@ export class Kubi {
   constructor(opts: KubiOptions = {}) {
     const apiKey = opts.apiKey ?? env('KUBI_API_KEY')
     if (!apiKey) throw new Error('Kubi: pass apiKey or set KUBI_API_KEY')
-    this.run = opts.run ?? env('KUBI_RUN') ?? env('CLAUDE_CODE_SESSION_ID') ?? randomId('run')
+    this.run = opts.run || env('KUBI_RUN') || env('CLAUDE_CODE_SESSION_ID') || randomId('run')
     const maxRetries = opts.maxRetries ?? 2
     const baseFetch = opts.fetch ?? globalThis.fetch
     // Retries live under openapi-fetch, so a resend carries the same Idempotency-Key and can't act twice.
@@ -187,6 +188,8 @@ export class Kubi {
         if (!isApiError(body) || !body.error.retryable) return res
         const delay = retryDelayMs(res, body, attempt)
         if (delay > MAX_RETRY_DELAY_MS) return res
+        // The clone was read; release the original so its connection isn't held while we wait.
+        await res.body?.cancel()
         await sleep(delay, input.signal)
       }
     }
@@ -459,6 +462,7 @@ export class ScreenClient {
   }
   /** Pauses on the screen, split into waits the API accepts (20 s each). */
   async wait(ms: number, opts: ActOptions = {}): Promise<ActionsResponse> {
+    if (!Number.isFinite(ms)) throw new RangeError(`Kubi: wait takes a finite number of ms, not ${ms}`)
     let left = Math.max(0, Math.round(ms))
     for (;;) {
       const chunk = Math.min(left, MAX_WAIT_ACTION_MS)
