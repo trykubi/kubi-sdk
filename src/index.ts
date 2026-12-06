@@ -34,7 +34,10 @@ export interface KubiOptions {
   /** An API key. Falls back to KUBI_API_KEY. */
   apiKey?: string
   baseUrl?: string
-  /** Labels every call with Kubi-Run. Falls back to KUBI_RUN, then CLAUDE_CODE_SESSION_ID, then one id per client. */
+  /**
+   * Labels every call with Kubi-Run: 1 to 100 printable ASCII characters. Falls back to KUBI_RUN, then
+   * CLAUDE_CODE_SESSION_ID, then one id per client.
+   */
   run?: string
   /** Retries of calls the API marks retryable. Default 2. */
   maxRetries?: number
@@ -173,6 +176,12 @@ export class Kubi {
     const apiKey = opts.apiKey ?? env('KUBI_API_KEY')
     if (!apiKey) throw new Error('Kubi: pass apiKey or set KUBI_API_KEY')
     this.run = opts.run ?? env('KUBI_RUN') ?? env('CLAUDE_CODE_SESSION_ID') ?? randomId('run')
+    // The API takes 1 to 100 printable ASCII characters. Anything else would fail every call: a character over
+    // U+00FF can't be put in a header at all, and the API rejects the rest.
+    if (!/^[ -~]{1,100}$/.test(this.run))
+      throw new Error(
+        `Kubi: the run label must be 1 to 100 printable ASCII characters, got ${JSON.stringify(this.run)}`,
+      )
     const maxRetries = opts.maxRetries ?? 2
     const baseFetch = opts.fetch ?? globalThis.fetch
     // Retries live under openapi-fetch, so a resend carries the same Idempotency-Key and can't act twice.

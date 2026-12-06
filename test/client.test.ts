@@ -185,6 +185,14 @@ describe('transport', () => {
     expect(client({ run: undefined }).run).not.toBe(a.run)
   })
 
+  it('refuses a run label the API would reject, before any call', () => {
+    for (const run of ['nightly — 42', 'café', 'x'.repeat(101)])
+      expect(() => client({ run })).toThrow(/run label must be 1 to 100 printable ASCII/)
+    vi.stubEnv('KUBI_RUN', 'é')
+    expect(() => client({ run: undefined })).toThrow(/run label/)
+    expect(client({ run: 'x'.repeat(100) }).run).toHaveLength(100)
+  })
+
   it('resends a retryable failure with the same idempotency key', async () => {
     const kubi = client()
     api.on('startExec', apiError(503, 'SCREEN_UNAVAILABLE', { retryable: true, retry_after: 0 }))
